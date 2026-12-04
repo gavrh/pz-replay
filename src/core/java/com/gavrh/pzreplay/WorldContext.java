@@ -15,20 +15,18 @@ public final class WorldContext {
 
     private static final Pattern ID = Pattern.compile("[a-z0-9-]{1,40}");
     private static final String[] MARKER_KEYS = {
-        "context_id", "pid", "started_at_ms", "state", "game_mode", "folder",
-        "package_id", "replay_path"
+        "context_id", "pid", "started_at_ms", "state", "game_mode", "folder", "package_id", "replay_path"
     };
 
     public record Marker(
-        String contextId,
-        long pid,
-        long startedAtMillis,
-        String state,
-        String gameMode,
-        String folderName,
-        String packageId,
-        String replayPath
-    ) {
+            String contextId,
+            long pid,
+            long startedAtMillis,
+            String state,
+            String gameMode,
+            String folderName,
+            String packageId,
+            String replayPath) {
         public Marker {
             state = value(state);
             gameMode = value(gameMode);
@@ -50,8 +48,7 @@ public final class WorldContext {
         }
     }
 
-    private WorldContext() {
-    }
+    private WorldContext() {}
 
     public static String folderName(String id) {
         if (id == null || !ID.matcher(id).matches()) {
@@ -61,8 +58,9 @@ public final class WorldContext {
     }
 
     public static boolean isReservedFolderName(String folderName) {
-        return folderName != null && folderName.startsWith(FOLDER_PREFIX)
-            && folderName.length() > FOLDER_PREFIX.length();
+        return folderName != null
+                && folderName.startsWith(FOLDER_PREFIX)
+                && folderName.length() > FOLDER_PREFIX.length();
     }
 
     public static String sentinelText(String contextId) {
@@ -110,21 +108,28 @@ public final class WorldContext {
             if (!ID.matcher(contextId).matches() || !folderName.equals(folderName(contextId))) {
                 return null;
             }
-            return new Marker(contextId,
-                Long.parseLong(values.get("pid")),
-                Long.parseLong(values.get("started_at_ms")),
-                values.get("state"),
-                values.get("game_mode"),
-                folderName,
-                values.get("package_id"),
-                values.get("replay_path"));
+            return new Marker(
+                    contextId,
+                    Long.parseLong(values.get("pid")),
+                    Long.parseLong(values.get("started_at_ms")),
+                    values.get("state"),
+                    values.get("game_mode"),
+                    folderName,
+                    values.get("package_id"),
+                    values.get("replay_path"));
         } catch (RuntimeException exception) {
             return null;
         }
     }
 
-    public static Cleanup cleanup(String folderName, Marker marker, String sentinelId,
-        long nowMillis, boolean pidAlive, Path saveRoot, Path folder) {
+    public static Cleanup cleanup(
+            String folderName,
+            Marker marker,
+            String sentinelId,
+            long nowMillis,
+            boolean pidAlive,
+            Path saveRoot,
+            Path folder) {
         if (!isReservedFolderName(folderName)) {
             return new Cleanup(Action.KEEP, "not a reserved context folder");
         }
@@ -133,8 +138,7 @@ public final class WorldContext {
         }
         Path normalizedRoot = saveRoot.toAbsolutePath().normalize();
         Path normalizedFolder = folder.toAbsolutePath().normalize();
-        if (!normalizedFolder.startsWith(normalizedRoot)
-            || normalizedFolder.equals(normalizedRoot)) {
+        if (!normalizedFolder.startsWith(normalizedRoot) || normalizedFolder.equals(normalizedRoot)) {
             return new Cleanup(Action.REPORT, "context path is outside the save root");
         }
         if (Files.isSymbolicLink(normalizedFolder)) {
@@ -146,8 +150,7 @@ public final class WorldContext {
         if (!marker.folderName().equals(folderName)) {
             return new Cleanup(Action.REPORT, "marker folder does not match");
         }
-        if (sentinelId == null || sentinelId.isBlank()
-            || !sentinelId.equals(marker.contextId())) {
+        if (sentinelId == null || sentinelId.isBlank() || !sentinelId.equals(marker.contextId())) {
             return new Cleanup(Action.REPORT, "sentinel is missing or does not match");
         }
         if (pidAlive) {
@@ -178,21 +181,33 @@ public final class WorldContext {
         return ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false);
     }
 
+    public static void delete(Path directory) throws IOException {
+        if (directory == null || !Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        makeWritable(directory);
+        try (java.util.stream.Stream<Path> stream = Files.walk(directory)) {
+            for (Path entry : stream.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(entry);
+            }
+        }
+    }
+
     public static void makeWritable(Path path) throws IOException {
         if (path == null || !Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
             return;
         }
         Files.walkFileTree(path, new java.nio.file.SimpleFileVisitor<>() {
             @Override
-            public java.nio.file.FileVisitResult preVisitDirectory(Path dir,
-                java.nio.file.attribute.BasicFileAttributes attributes) throws IOException {
+            public java.nio.file.FileVisitResult preVisitDirectory(
+                    Path dir, java.nio.file.attribute.BasicFileAttributes attributes) throws IOException {
                 setWritable(dir);
                 return java.nio.file.FileVisitResult.CONTINUE;
             }
 
             @Override
-            public java.nio.file.FileVisitResult visitFile(Path file,
-                java.nio.file.attribute.BasicFileAttributes attributes) throws IOException {
+            public java.nio.file.FileVisitResult visitFile(
+                    Path file, java.nio.file.attribute.BasicFileAttributes attributes) throws IOException {
                 setWritable(file);
                 return java.nio.file.FileVisitResult.CONTINUE;
             }
@@ -202,7 +217,7 @@ public final class WorldContext {
     private static void setWritable(Path path) throws IOException {
         try {
             java.util.Set<java.nio.file.attribute.PosixFilePermission> permissions =
-                Files.getPosixFilePermissions(path, LinkOption.NOFOLLOW_LINKS);
+                    Files.getPosixFilePermissions(path, LinkOption.NOFOLLOW_LINKS);
             permissions.add(java.nio.file.attribute.PosixFilePermission.OWNER_WRITE);
             permissions.add(java.nio.file.attribute.PosixFilePermission.OWNER_READ);
             permissions.add(java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE);
