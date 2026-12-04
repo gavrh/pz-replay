@@ -21,6 +21,7 @@ import java.util.UUID;
 import java.util.stream.Stream;
 import zombie.core.Core;
 import zombie.iso.IsoWorld;
+import zombie.modding.ActiveMods;
 
 final class WorldContextManager {
     private static final String MARKER_EXTENSION = ".properties";
@@ -42,8 +43,7 @@ final class WorldContextManager {
     private static String packageId = "";
     private static boolean prepared;
 
-    private WorldContextManager() {
-    }
+    private WorldContextManager() {}
 
     static void installShutdownHook() {
         synchronized (LOCK) {
@@ -52,12 +52,11 @@ final class WorldContextManager {
             }
             shutdownHookInstalled = true;
         }
-        Runtime.getRuntime().addShutdownHook(new Thread(
-            () -> cleanup("shutdown"), "pz-replay-context-cleanup"));
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> cleanup("shutdown"), "pz-replay-context-cleanup"));
     }
 
-    static String prepare(String replayPath, ReplayMetadata metadata,
-        String expectedWorldVersion) throws IOException, ReplayFormatException {
+    static String prepare(String replayPath, ReplayMetadata metadata, String expectedWorldVersion)
+            throws IOException, ReplayFormatException {
         synchronized (LOCK) {
             if (prepared) {
                 throw new IOException("a playback context is already prepared");
@@ -83,13 +82,14 @@ final class WorldContextManager {
                 }
                 Files.createDirectories(contextPath);
                 WorldBaseArchive.extract(base, contextPath);
+                writeActiveMods(contextPath);
                 writeSentinel(contextPath);
                 backupLatestSave();
                 writeMarker("prepared");
                 prepared = true;
                 System.out.println("[pz-replay] context prepared id=" + id
-                    + " mode=" + gameMode + " folder=" + folderName
-                    + " base_bytes=" + base.length);
+                        + " mode=" + gameMode + " folder=" + folderName
+                        + " base_bytes=" + base.length);
                 return folderName;
             } catch (IOException | ReplayFormatException | RuntimeException exception) {
                 releaseLock();
@@ -107,8 +107,7 @@ final class WorldContextManager {
             try {
                 writeMarker("loaded");
             } catch (IOException | RuntimeException exception) {
-                System.out.println("[pz-replay] context marker update failed: "
-                    + exception.getMessage());
+                System.out.println("[pz-replay] context marker update failed: " + exception.getMessage());
             }
         }
     }
@@ -126,24 +125,22 @@ final class WorldContextManager {
                 return List.copyOf(warnings);
             }
             if (!folderName.equals(world.getWorld())) {
-                warnings.add("world identity mismatch expected=" + folderName
-                    + " loaded=" + world.getWorld());
+                warnings.add("world identity mismatch expected=" + folderName + " loaded=" + world.getWorld());
             }
             if (!mapMatches(metadata.mapName(), world.getMap())) {
-                warnings.add("map mismatch expected=" + metadata.mapName()
-                    + " loaded=" + world.getMap());
+                warnings.add("map mismatch expected=" + metadata.mapName() + " loaded=" + world.getMap());
             }
             String gameVersion = gameVersion();
-            if (!metadata.gameVersion().isBlank() && !"unknown".equals(metadata.gameVersion())
-                && !metadata.gameVersion().equals(gameVersion)) {
-                warnings.add("game version mismatch expected=" + metadata.gameVersion()
-                    + " loaded=" + gameVersion);
+            if (!metadata.gameVersion().isBlank()
+                    && !"unknown".equals(metadata.gameVersion())
+                    && !metadata.gameVersion().equals(gameVersion)) {
+                warnings.add("game version mismatch expected=" + metadata.gameVersion() + " loaded=" + gameVersion);
             }
             if (expectedWorldVersion != null && !expectedWorldVersion.isBlank()) {
                 String loadedVersion = Integer.toString(IsoWorld.getWorldVersion());
                 if (!expectedWorldVersion.equals(loadedVersion)) {
-                    warnings.add("world version mismatch expected=" + expectedWorldVersion
-                        + " loaded=" + loadedVersion);
+                    warnings.add(
+                            "world version mismatch expected=" + expectedWorldVersion + " loaded=" + loadedVersion);
                 }
             }
         }
@@ -156,17 +153,16 @@ final class WorldContextManager {
                 return;
             }
             long cleanupStartNanos = MeasurementLogStore.isEnabled() ? System.nanoTime() : 0L;
-            System.out.println("[pz-replay] context cleanup id=" + contextId
-                + " reason=" + reason);
-            MeasurementLogStore.event(MeasurementLog.EVENT_CONTEXT_CLEANUP_START, contextId,
-                "reason=" + reason);
+            System.out.println("[pz-replay] context cleanup id=" + contextId + " reason=" + reason);
+            MeasurementLogStore.event(MeasurementLog.EVENT_CONTEXT_CLEANUP_START, contextId, "reason=" + reason);
             restoreLatestSave();
             deleteContextQuietly();
             releaseLock();
-            MeasurementLogStore.event(MeasurementLog.EVENT_CONTEXT_CLEANUP_END, contextId,
-                "ms=" + (cleanupStartNanos == 0L ? 0L
-                    : MeasurementLogStore.elapsedMillis(cleanupStartNanos)),
-                "reason=" + reason);
+            MeasurementLogStore.event(
+                    MeasurementLog.EVENT_CONTEXT_CLEANUP_END,
+                    contextId,
+                    "ms=" + (cleanupStartNanos == 0L ? 0L : MeasurementLogStore.elapsedMillis(cleanupStartNanos)),
+                    "reason=" + reason);
             prepared = false;
             contextId = "";
             folderName = "";
@@ -194,18 +190,15 @@ final class WorldContextManager {
                 Files.createDirectories(contexts);
                 acquireLock(contexts);
             } catch (IOException | RuntimeException exception) {
-                System.out.println("[pz-replay] context cleanup skipped: "
-                    + exception.getMessage());
+                System.out.println("[pz-replay] context cleanup skipped: " + exception.getMessage());
                 return;
             }
-            try (DirectoryStream<Path> stream =
-                Files.newDirectoryStream(contexts, "*" + MARKER_EXTENSION)) {
+            try (DirectoryStream<Path> stream = Files.newDirectoryStream(contexts, "*" + MARKER_EXTENSION)) {
                 for (Path markerFile : stream) {
                     cleanupMarker(contexts, markerFile);
                 }
             } catch (IOException exception) {
-                System.out.println("[pz-replay] context cleanup failed: "
-                    + exception.getMessage());
+                System.out.println("[pz-replay] context cleanup failed: " + exception.getMessage());
             } finally {
                 releaseLock();
             }
@@ -235,46 +228,46 @@ final class WorldContextManager {
         try {
             text = Files.readString(markerFile, StandardCharsets.UTF_8);
         } catch (IOException | RuntimeException exception) {
-            System.out.println("[pz-replay] context marker unreadable: "
-                + markerFile.getFileName());
+            System.out.println("[pz-replay] context marker unreadable: " + markerFile.getFileName());
             return;
         }
         WorldContext.Marker marker = WorldContext.parseMarker(text);
         if (marker == null) {
-            System.out.println("[pz-replay] context marker is corrupt: "
-                + markerFile.getFileName());
+            System.out.println("[pz-replay] context marker is corrupt: " + markerFile.getFileName());
             return;
         }
         if (!isSafeGameMode(marker.gameMode())) {
-            System.out.println("[pz-replay] context marker game mode is invalid: "
-                + markerFile.getFileName());
+            System.out.println("[pz-replay] context marker game mode is invalid: " + markerFile.getFileName());
             return;
         }
         Path modeRoot = Paths.get(Core.getMyDocumentFolder(), "Saves", marker.gameMode());
         Path folder = modeRoot.resolve(marker.folderName());
         String sentinelId = readSentinel(folder);
-        WorldContext.Cleanup decision = WorldContext.cleanup(marker.folderName(), marker,
-            sentinelId, System.currentTimeMillis(), WorldContext.pidAlive(marker.pid()),
-            modeRoot, folder);
+        WorldContext.Cleanup decision = WorldContext.cleanup(
+                marker.folderName(),
+                marker,
+                sentinelId,
+                System.currentTimeMillis(),
+                WorldContext.pidAlive(marker.pid()),
+                modeRoot,
+                folder);
         if (decision.action() == WorldContext.Action.REPORT) {
-            System.out.println("[pz-replay] context orphan reported id=" + marker.contextId()
-                + " reason=" + decision.reason());
+            System.out.println(
+                    "[pz-replay] context orphan reported id=" + marker.contextId() + " reason=" + decision.reason());
             return;
         }
         if (decision.action() == WorldContext.Action.KEEP) {
             return;
         }
         try {
-            restoreLatestSave(marker.folderName(),
-                contexts.resolve(marker.contextId() + ".latestSave.bak"));
-            deleteDirectory(folder);
+            restoreLatestSave(marker.folderName(), contexts.resolve(marker.contextId() + ".latestSave.bak"));
+            WorldContext.delete(folder);
             Files.deleteIfExists(markerFile);
             Files.deleteIfExists(contexts.resolve(marker.contextId() + ".latestSave.bak"));
-            System.out.println("[pz-replay] context orphan deleted id="
-                + marker.contextId());
+            System.out.println("[pz-replay] context orphan deleted id=" + marker.contextId());
         } catch (IOException | RuntimeException exception) {
-            System.out.println("[pz-replay] context orphan delete failed id="
-                + marker.contextId() + " error=" + exception.getMessage());
+            System.out.println("[pz-replay] context orphan delete failed id=" + marker.contextId() + " error="
+                    + exception.getMessage());
         }
     }
 
@@ -283,8 +276,7 @@ final class WorldContextManager {
             return;
         }
         Path lockPath = contexts.resolve("lock");
-        lockChannel = FileChannel.open(lockPath, StandardOpenOption.CREATE,
-            StandardOpenOption.WRITE);
+        lockChannel = FileChannel.open(lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
         try {
             fileLock = lockChannel.tryLock();
         } catch (OverlappingFileLockException exception) {
@@ -315,16 +307,30 @@ final class WorldContextManager {
     }
 
     private static void writeMarker(String state) throws IOException {
-        WorldContext.Marker marker = new WorldContext.Marker(contextId,
-            ProcessHandle.current().pid(), System.currentTimeMillis(), state, gameMode,
-            folderName, packageId, "");
-        ReplayFiles.writeAtomically(markerPath,
-            WorldContext.markerText(marker).getBytes(StandardCharsets.UTF_8));
+        WorldContext.Marker marker = new WorldContext.Marker(
+                contextId,
+                ProcessHandle.current().pid(),
+                System.currentTimeMillis(),
+                state,
+                gameMode,
+                folderName,
+                packageId,
+                "");
+        ReplayFiles.writeAtomically(markerPath, WorldContext.markerText(marker).getBytes(StandardCharsets.UTF_8));
     }
 
     private static void writeSentinel(Path context) throws IOException {
-        ReplayFiles.writeAtomically(context.resolve(WorldContext.SENTINEL_NAME),
-            WorldContext.sentinelText(contextId).getBytes(StandardCharsets.UTF_8));
+        ReplayFiles.writeAtomically(
+                context.resolve(WorldContext.SENTINEL_NAME),
+                WorldContext.sentinelText(contextId).getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static void writeActiveMods(Path context) throws IOException {
+        ActiveMods active = ActiveMods.getById("default");
+        List<String> mods = active.getMods() == null ? List.of() : new ArrayList<>(active.getMods());
+        List<String> maps = active.getMapOrder() == null ? List.of() : new ArrayList<>(active.getMapOrder());
+        WorldMods.write(context, mods, maps);
+        System.out.println("[pz-replay] context mods source=default count=" + mods.size() + " maps=" + maps.size());
     }
 
     private static void backupLatestSave() throws IOException {
@@ -341,17 +347,17 @@ final class WorldContextManager {
         Path latest = latestSavePath();
         try {
             String current = Files.isRegularFile(latest, LinkOption.NOFOLLOW_LINKS)
-                ? Files.readString(latest, StandardCharsets.UTF_8) : "";
+                    ? Files.readString(latest, StandardCharsets.UTF_8)
+                    : "";
             String backup = Files.isRegularFile(backupPath, LinkOption.NOFOLLOW_LINKS)
-                ? Files.readString(backupPath, StandardCharsets.UTF_8) : "";
+                    ? Files.readString(backupPath, StandardCharsets.UTF_8)
+                    : "";
             String restored = WorldContext.restoreLatestSave(current, backup, folderName);
             if (!restored.equals(current)) {
-                ReplayFiles.writeAtomically(latest,
-                    restored.getBytes(StandardCharsets.UTF_8));
+                ReplayFiles.writeAtomically(latest, restored.getBytes(StandardCharsets.UTF_8));
             }
         } catch (IOException | RuntimeException exception) {
-            System.out.println("[pz-replay] continue restore failed: "
-                + exception.getMessage());
+            System.out.println("[pz-replay] continue restore failed: " + exception.getMessage());
         }
     }
 
@@ -359,17 +365,17 @@ final class WorldContextManager {
         Path latest = latestSavePath();
         try {
             String current = Files.isRegularFile(latest, LinkOption.NOFOLLOW_LINKS)
-                ? Files.readString(latest, StandardCharsets.UTF_8) : "";
+                    ? Files.readString(latest, StandardCharsets.UTF_8)
+                    : "";
             String previous = Files.isRegularFile(backup, LinkOption.NOFOLLOW_LINKS)
-                ? Files.readString(backup, StandardCharsets.UTF_8) : "";
+                    ? Files.readString(backup, StandardCharsets.UTF_8)
+                    : "";
             String restored = WorldContext.restoreLatestSave(current, previous, contextFolder);
             if (!restored.equals(current)) {
-                ReplayFiles.writeAtomically(latest,
-                    restored.getBytes(StandardCharsets.UTF_8));
+                ReplayFiles.writeAtomically(latest, restored.getBytes(StandardCharsets.UTF_8));
             }
         } catch (IOException | RuntimeException exception) {
-            System.out.println("[pz-replay] continue restore failed: "
-                + exception.getMessage());
+            System.out.println("[pz-replay] continue restore failed: " + exception.getMessage());
         }
     }
 
@@ -388,10 +394,9 @@ final class WorldContextManager {
     private static void deleteContextQuietly() {
         if (contextPath != null) {
             try {
-                deleteDirectory(contextPath);
+                WorldContext.delete(contextPath);
             } catch (IOException | RuntimeException exception) {
-                System.out.println("[pz-replay] context delete failed: "
-                    + exception.getMessage());
+                System.out.println("[pz-replay] context delete failed: " + exception.getMessage());
             }
         }
         try {
@@ -402,8 +407,7 @@ final class WorldContextManager {
                 Files.deleteIfExists(backupPath);
             }
         } catch (IOException | RuntimeException exception) {
-            System.out.println("[pz-replay] context marker delete failed: "
-                + exception.getMessage());
+            System.out.println("[pz-replay] context marker delete failed: " + exception.getMessage());
         }
     }
 
@@ -441,8 +445,9 @@ final class WorldContextManager {
             List<Path> files;
             try (Stream<Path> stream = Files.walk(root)) {
                 files = stream.filter(Files::isRegularFile)
-                    .sorted(Comparator.comparing(path -> root.relativize(path).toString()))
-                    .toList();
+                        .sorted(Comparator.comparing(
+                                path -> root.relativize(path).toString()))
+                        .toList();
             }
             for (Path file : files) {
                 digest.update(root.relativize(file).toString().getBytes(StandardCharsets.UTF_8));
@@ -461,18 +466,6 @@ final class WorldContextManager {
         }
     }
 
-    private static void deleteDirectory(Path directory) throws IOException {
-        if (directory == null || !Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
-            return;
-        }
-        WorldContext.makeWritable(directory);
-        try (java.util.stream.Stream<Path> stream = Files.walk(directory)) {
-            for (Path entry : stream.sorted(java.util.Comparator.reverseOrder()).toList()) {
-                Files.deleteIfExists(entry);
-            }
-        }
-    }
-
     private static String safeGameMode(String value) throws IOException {
         String mode = value == null ? "" : value;
         if (mode.isBlank()) {
@@ -485,15 +478,17 @@ final class WorldContextManager {
     }
 
     private static boolean isSafeGameMode(String mode) {
-        if (mode == null || mode.isEmpty() || mode.length() > 32
-            || mode.equals(".") || mode.equals("..")
-            || !mode.equals(mode.trim())) {
+        if (mode == null
+                || mode.isEmpty()
+                || mode.length() > 32
+                || mode.equals(".")
+                || mode.equals("..")
+                || !mode.equals(mode.trim())) {
             return false;
         }
         for (int index = 0; index < mode.length(); index++) {
             char character = mode.charAt(index);
-            if (character == '/' || character == '\\' || character == ':'
-                || character < 0x20) {
+            if (character == '/' || character == '\\' || character == ':' || character < 0x20) {
                 return false;
             }
         }
